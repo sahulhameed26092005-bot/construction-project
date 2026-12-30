@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { autoSchedule, checks, compute, makeCalendar, network, forward, floats, rootDelays, sCurve, toDay, toIso, topo, weightsOf } from '../src/lib/engine';
-import { autoDays, autoLocation, buildLocations, libraryFor, repeatKind, TYPE_GROUPS } from '../src/lib/library';
+import { autoSchedule, checks, follow, compute, makeCalendar, network, forward, floats, rootDelays, sCurve, toDay, toIso, topo, weightsOf } from '../src/lib/engine';
+import { autoDays, autoLocation, buildLocations, libraryFor, repeatKind, shapeOf, TYPE_GROUPS } from '../src/lib/library';
+import { autoQty, sizeOf } from '../src/lib/quantity';
 import { planSequence } from '../src/lib/sequence';
 import { fitFinish } from '../src/lib/fit';
 import { raNet, testOutcome, latestDrawing } from '../src/lib/registers';
@@ -60,6 +61,17 @@ describe('library and records', () => {
       const hand = info.size && A.find(a => a.activity_name === 'Handover to client')!; if (hand) for (const a of A) if (info.get(a.id)!.s !== 'Testing, Commissioning and Handover' && !/^(deliver|purchase|factory insp|material app)/i.test(a.activity_name)) expect(a.planned_end! <= hand.planned_end!, `${t}: ${a.activity_name}`).toBe(true);
       if (t === 'Apartment') { console.log('APT', end); expect(find('Columns and shear walls', 'A-1').planned_start! > find('Slab concrete', 'A-G').planned_end!).toBe(true); expect(find('Blockwork', 'A-1').planned_start! > find('De-shuttering and back-propping', 'A-1').planned_end!).toBe(true); expect(find('Painting', 'B-2').planned_start! > find('Internal plaster', 'B-2').planned_end!).toBe(true); expect(find('Mass excavation').planned_start! > find('Building plan approval').planned_end!).toBe(true); expect(find('Occupancy certificate').planned_start! > find('Final inspection').planned_end!).toBe(true); }
       const target = toIso(toDay(end) - 60), r = fitFinish({ acts: A, auto: A.map(a => a.id), manual: [] }, target, go as any); expect(r.end >= target ? r.end === target || r.acts.every(a => !r.full[a.id] || a.planned_duration === 1) : toDay(target) - toDay(r.end) <= 6, `${t} ${end} ${target} ${r.end}`).toBe(true); console.log(t, end, target, r.end); }
+  });
+  it('works out quantities from the built-up area', () => {
+    const L0 = { blocks: 1, basements: 0, floors: 4, from: 0, to: 3, step: 1, spans: 2, zones: 2, zoneName: '' }, z = sizeOf('Apartment', 'building', L0, 25000, 'sq ft'), q = (n: string, s: string, e = true) => autoQty(n, s, e, z)!;
+    expect(z.floor).toBeCloseTo(464.5, 0); expect(q('Slab concrete', 'Superstructure')).toEqual({ quantity: 88, uom: 'cu m' }); expect(q('Internal plaster', 'Masonry and plaster').quantity).toBeCloseTo(1395, -1); expect(q('Flooring', 'Finishes').quantity).toBe(395); expect(q('Letter of award', 'Project Start and Pre-Construction')).toBeNull();
+    const dbl = sizeOf('Apartment', 'building', L0, 50000, 'sq ft'); expect(autoQty('Flooring', 'Finishes', true, dbl)!.quantity).toBe(790); expect(sizeOf('Apartment', 'building', L0, null, 'sq ft').assumed).toBe(true); expect(sizeOf('Apartment', 'building', L0, 2322.6, 'sq m').total).toBeCloseTo(z.total, 0);
+    expect(autoQty('GSB', 'Pavement', true, sizeOf('Highway', 'linear', L0, null, 'km'))).toEqual({ quantity: 9000, uom: 'sq m' });
+    for (const g of TYPE_GROUPS) for (const t of g.types) { const x = sizeOf(t, shapeOf(t), L0, null, g.units[0]); for (const i of libraryFor(t)) { const r = autoQty(i.name, i.section, i.repeats, x); if (r) { expect(Number.isFinite(r.quantity) && r.quantity > 0, t + i.name).toBe(true); const d = autoDays(i.name, i.repeats, { ...r, floorArea: x.floor || null }); expect(d > 0 && d < 150, `${t} ${i.name} ${r.quantity} ${r.uom} ${d}`).toBe(true); } } }
+  });
+  it('moves the tasks that wait for a changed one, and leaves the others', () => {
+    const c = makeCalendar(null, []), a = act({ planned_start: '2026-01-01', planned_end: '2026-01-05' }), b = act({ planned_start: '2026-01-06', planned_end: '2026-01-10' }), late = act({ planned_start: '2026-03-01', planned_end: '2026-03-05' }), m = act({ is_milestone: true, planned_duration: 0, planned_start: '2026-01-10', planned_end: '2026-01-10' }), done = act({ planned_start: '2026-01-06', planned_end: '2026-01-10', actual_start: '2026-01-06', progress_percent: 40 }), l = [link(a.id, b.id), link(a.id, late.id), link(b.id, m.id), link(a.id, done.id)], S = [a, b, late, m, done], go = (d: string) => follow(S, S.map(x => (x === a ? { ...a, planned_end: d } : x)), l, c, a.id).map(x => [x.id, x.planned_start, x.planned_end]);
+    expect(go('2026-01-08')).toEqual([[b.id, '2026-01-09', '2026-01-13'], [m.id, '2026-01-13', '2026-01-13']]); expect(go('2026-01-03')).toEqual([[b.id, '2026-01-04', '2026-01-08'], [m.id, '2026-01-08', '2026-01-08']]); expect(go('2026-01-05')).toEqual([]);
   });
   it('RA bill, tests, drawings, format', () => { expect(raNet({ gross: 1000, previous: 400, retention_pct: 5, tds_pct: 2, gst_pct: 18, advance_recovery: 50 })).toBeCloseTo(616, 6); expect(testOutcome({ required: 30, result: 29, rule: 'at least' })).toBe('Fail'); expect(testOutcome({ result: 29 })).toBe('Required value missing'); const d = [{ id: '1', number: 'A', revision: 'R2', state: 'Good for Construction' }, { id: '2', number: 'A', revision: 'R10', state: 'Good for Construction' }]; expect(d.map(x => latestDrawing(x, d))).toEqual(['Old revision', 'For use']); expect(money(1234567)).toBe('₹12,34,567'); expect(moneyShort(25000000)).toBe('₹2.5 Cr'); expect(chain(12.35)).toBe('12+350'); });
 });

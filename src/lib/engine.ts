@@ -145,6 +145,15 @@ export function floats(n: Net, es: number[], ef: number[]): number[] {
   return fl;
 }
 
+/** After a planned date is changed: moves the tasks that wait for it, forwards or back. Tasks already started or finished, and tasks with free time before them, stay. */
+export function follow(before: Activity[], after: Activity[], links: Link[], cal: Calendar, changed: string): Activity[] {
+  const o = network(before, links, cal), n = network(after, links, cal), N = after.length, oi = new Map(before.map((a, i) => [a.id, i])), at = (l: Activity[]) => { const es = l.map(a => (a.planned_start ? toDay(a.planned_start) + (isPoint(a) ? 1 : 0) : NEG)); return { es, ef: l.map((a, i) => (isPoint(a) ? es[i] : a.planned_end ? toDay(a.planned_end) + 1 : NEG)) }; }, A = at(before), B = at(after), hit = new Set([changed]), out: Activity[] = [];
+  for (const i of n.order) { if (i >= N) continue; const a = after[i], j = oi.get(a.id); if (a.id === changed || j === undefined || !a.planned_start || a.actual_start || a.approved_on || progressOf(a) > 0 || !n.preds[i].some(x => hit.has(after[x.p].id))) continue;
+    const pt = isPoint(a), dur = pt ? 0 : a.planned_duration, snap = (x: number) => (pt ? x : cal.startOn(x, isCal(a))), was = bound(o, j, A.es, A.ef, dur), lb = bound(n, i, B.es, B.ef, dur); if (lb <= NEG) continue; const now = snap(lb); if (!(A.es[j] <= snap(was) || B.es[i] < now) || now === B.es[i]) continue;
+    B.es[i] = now; B.ef[i] = pt ? now : cal.finish(now, dur, isCal(a)); hit.add(a.id); out.push({ ...a, planned_start: toIso(pt ? now - 1 : now), planned_end: toIso(B.ef[i] - 1) }); }
+  return out;
+}
+
 /** Create New Project page only: moves every automatic task from links and start dates. */
 export function autoSchedule(activities: Activity[], links: Link[], cal: Calendar, projectStart: string, constraints: Record<string, string>, manual: Set<string>) {
   const n = network(activities, links, cal), N = activities.length, es = new Array<number>(N).fill(NEG), ef = new Array<number>(N).fill(NEG), ps0 = toDay(projectStart);
