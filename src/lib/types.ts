@@ -17,7 +17,7 @@ export interface Activity {
   quantity: number | null; uom: string; completed_qty: number; approved_on: string | null; qty_na: boolean; updated_at: string; updated_by: string;
 }
 export interface Link { id: Id; project_id: Id; predecessor: Id; successor: Id; type: LinkType; lag: number }
-export type LocKind = 'block' | 'basement' | 'floor' | 'pier' | 'span' | 'chainage' | 'zone';
+export type LocKind = 'block' | 'basement' | 'floor' | 'pier' | 'span' | 'chainage' | 'zone' | 'area';
 export interface Location { id: Id; project_id: Id; parent_id: Id | null; level: LocKind; code: string; name: string; chainage_from: number | null; chainage_to: number | null; sort_order: number }
 export interface Holiday { id: Id; project_id: Id | null; date: string; name: string; approved: boolean }
 export interface Bundle {

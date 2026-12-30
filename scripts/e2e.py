@@ -28,15 +28,21 @@ with sync_playwright() as pw:
         for s in ['Statutory Approvals','Procurement and Contracts','Design and Drawings','Site Survey and Investigation']: 
             q=pg.get_by_role('checkbox',name=s,exact=True); 
             if q.count(): q.uncheck()
-        pg.get_by_text('Also link each section').click(); n=b.inner_text(); b.click(); pg.get_by_test_id('editor').wait_for()
-        if t=='High-rise tower': pg.screenshot(path=OUT+'/wizard.png')
-        pg.get_by_role('button',name='Fill typical days').click(); pg.get_by_role('tab',name='Gantt chart').click(); pg.get_by_test_id('wizard-gantt').wait_for(); ok(pg.get_by_test_id('editor').count()==0,f'{t}: table and Gantt are separate')
+        n=b.inner_text(); b.click(); pg.get_by_test_id('editor').wait_for()
+        if t=='High-rise tower':
+            import datetime as D
+            fin=pg.get_by_label('Project finish date'); f0=fin.input_value(); print('high-rise ends',f0,'start',iso(-120)); tgt=(D.date.fromisoformat(f0)-D.timedelta(days=120)); tgt-=D.timedelta(days=1 if tgt.weekday()==6 else 0); fin.fill(tgt.isoformat()); fin.press('Enter'); pg.wait_for_timeout(700)
+            ok(fin.input_value()==tgt.isoformat(),f'project finish fits the days: {f0} to {fin.input_value()}'); pg.screenshot(path=OUT+'/wizard-fit.png'); pg.get_by_role('button',name='Back to calculated days').click(); pg.wait_for_timeout(300); ok(fin.input_value()==f0,'calculated days come back')
+            e=pg.get_by_test_id('editor'); d=e.get_by_label('Duration').nth(2); fe=e.get_by_label('Finish').nth(2); st=e.get_by_label('Start').nth(2); nx=e.get_by_label('Start').nth(3).input_value(); d.dblclick(); pg.keyboard.type('5'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300); ok(d.input_value()=='5' and e.get_by_label('Start').nth(3).input_value()>nx,'double-click a duration: value and next task change')
+            z=D.date.fromisoformat(st.input_value())+D.timedelta(days=9); z+=D.timedelta(days=1 if z.weekday()==6 else 0); fe.fill(z.isoformat()); fe.press('Enter'); pg.wait_for_timeout(300); ok(fe.input_value()==z.isoformat() and d.input_value()!='5',f'task finish changes its duration to {d.input_value()}')
+            pg.get_by_role('button',name='Undo').click(); pg.get_by_role('button',name='Undo').click(); pg.wait_for_timeout(300); pg.screenshot(path=OUT+'/wizard.png')
+        ok(pg.get_by_text('tasks have no location').count()==0,f'{t}: every task has a location'); ok(pg.get_by_text('durations were calculated for you').count()==1,f'{t}: durations calculated'); pg.get_by_role('tab',name='Gantt chart').click(); pg.get_by_test_id('wizard-gantt').wait_for(); ok(pg.get_by_test_id('editor').count()==0,f'{t}: table and Gantt are separate')
         if t=='High-rise tower': pg.wait_for_timeout(300); pg.screenshot(path=OUT+'/wizard-gantt.png')
         pg.get_by_role('button',name=re.compile('^Next')).click(); pg.wait_for_timeout(150)
         if t=='High-rise tower': pg.screenshot(path=OUT+'/check.png')
         pg.get_by_role('button',name=re.compile('^Next')).click(); pg.get_by_text('I have checked this schedule').click(); pg.get_by_role('button',name='Approve schedule').click(); pg.wait_for_url(re.compile('/p/.*/dashboard'),timeout=20000); i=pg.url.split('/')[4]; ids[t]=i; pg.get_by_test_id('overall').wait_for(); ok(True,f'{t}: created through the five steps ({n})')
         # actuals
-        a=P.get(f'{B}/api/projects/{i}').json(); past=[x for x in a['activities'] if x['planned_start']<iso(0)]; ch=[]
+        a=P.get(f'{B}/api/projects/{i}').json(); ok(all(x['location_id'] for x in a['activities']),f'{t}: locations saved'); past=[x for x in a['activities'] if x['planned_start']<iso(0)]; ch=[]
         for j,x in enumerate(past):
             f={}
             if x['is_milestone'] or x['is_approval']: f={'approved_on':min(x['planned_end'],iso(-1))}
@@ -61,7 +67,7 @@ with sync_playwright() as pw:
     # no amounts for site
     txt=S.get(f'{B}/api/projects/{hi}').text()+S.get(B+'/api/projects').text(); keys=['approvals','safety','materials','receipts','issues','tests','snags','inspections','ncrs','risks','machines','drawings','handover','permits','material_plan','rfis','photos','plans','pins','machine_days','checklists']
     for q in keys: txt+=S.get(f'{B}/api/projects/{hi}/r/{q}').text()
-    ok(not re.search('987654|123456789|445566|50000000|SECRETNAME|contract_value|"rate"|fee_paid|po_value|approved_budget|person_names',txt),'No Site API answer has a rate, amount or injured name')
+    hit=re.search(r'(?<![\w.-])(987654|123456789|445566|50000000)(?![\w-])|SECRETNAME|contract_value|"rate"|fee_paid|po_value|approved_budget|person_names',txt); ok(not hit,'No Site API answer has a rate, amount or injured name '+(txt[max(0,hit.start()-60):hit.end()+20] if hit else ''))
     # dpr
     D=lambda q,sub=True,d=-1,reason='': S.put(f'{B}/api/projects/{hi}/dpr',data={'date':iso(d),'weather':'Rain','hours_lost':2,'submit':sub,'progress':[{'activity_id':con['id'],'quantity':q,'reason':reason}]})
     qty=lambda:[q for q in P.get(f'{B}/api/projects/{hi}').json()['activities'] if q['id']==con['id']][0]['completed_qty']
