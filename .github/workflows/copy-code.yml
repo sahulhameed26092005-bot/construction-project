@@ -1,0 +1,25 @@
+name: Copy INFRONEX code
+# Copies the latest code from the repository that runs the live site.
+# Runs once when this file is added. Run it again from the Actions tab when you want the newest version.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/copy-code.yml']
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the code
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch https://github.com/SAHULHAMEEDCDOPCKPOKCPWJORV/construction-project main
+          git rm -rq --ignore-unmatch .
+          git checkout FETCH_HEAD -- .
+          git checkout HEAD -- .github/workflows/copy-code.yml
+          git add -A
+          git diff --cached --quiet && echo "Already up to date" || git commit -m "Copy INFRONEX code from the live site repository"
+          git push
