@@ -1,0 +1,18 @@
+'use client';
+import { useMemo } from 'react';
+import { useMe, useProject, useTools } from '@/lib/client';
+import { rootDelays } from '@/lib/engine';
+import { dmy } from '@/lib/format';
+import { Panel, Tile } from '@/components/ui';
+import ActivityList from '@/components/ActivityList';
+import ChartCard from '@/components/ChartCard';
+import { Bars } from '@/components/charts';
+import { Waterfall } from '@/components/adv';
+import RegisterTable from '@/components/RegisterTable';
+export default function Delays() {
+  const { b, c } = useProject(), me = useMe(), { roots, waterfall } = useMemo(() => rootDelays(b, c), [b, c]), late = b.activities.filter(a => c.a[a.id].delay > 0).sort((x, y) => c.a[y.id].delay - c.a[x.id].delay), hold = b.activities.filter(a => a.on_hold && !a.not_applicable), R = useMemo(() => { const m = new Map<string, number>(); for (const r of roots) m.set(r.reason || 'Reason not entered', (m.get(r.reason || 'Reason not entered') ?? 0) + r.own); return [...m].map(([r, n]) => ({ r, n })).sort((x, y) => y.n - x.n); }, [roots]), inc = new Map(b.activities.map(a => [a.id, a.incharge]));
+  useTools({ title: 'Delays & Hold Impact', table: () => [{ name: 'Root delays', head: ['Activity', 'Own delay (days)', 'Later activities affected', 'Days added to finish', 'Reason', 'Incharge'], rows: roots.map(r => [r.name, r.own, r.affects, r.adds, r.reason, inc.get(r.id) ?? '']) }, { name: 'Delayed activities', head: ['Activity', 'Section', 'Planned end', 'Forecast / actual end', 'Delay (days)', 'Reason'], rows: late.map(a => [a.activity_name, a.section, dmy(a.planned_end), dmy(c.a[a.id].fEnd), c.a[a.id].delay, a.delay_reason]) }] });
+  return <div className="grid gap-3"><h1 className="pg-title">Delays & Hold Impact</h1><div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2"><Tile label="Project delay" value={`${c.projectDelay} days`} sub="working days" color={c.projectDelay ? 'var(--bad)' : undefined} /><Tile label="Planned Completion" value={dmy(c.plannedCompletion)} /><Tile label="Expected Completion" value={dmy(c.expectedCompletion)} /><Tile label="Contract completion" value={dmy(b.project.contract_completion)} sub={b.project.contract_completion ? undefined : 'Not entered'} /><Tile label="Delayed activities" value={c.delayed} /><Tile label="On hold" value={c.onHold} /></div>
+    <Waterfall w={waterfall} fixed={!!(b.project.fixed_planned || b.project.fixed_expected)} /><Panel title="Root-cause delays">{roots.length ? <div className="overflow-auto"><table className="tbl"><thead><tr><th>Activity</th><th>Own delay</th><th>Later activities affected</th><th>Days added to finish</th><th>Reason</th><th>Incharge</th></tr></thead><tbody>{roots.map(r => <tr key={r.id}><td>{r.name}</td><td className="num text-right">{r.own}</td><td className="num text-right">{r.affects}</td><td className="num text-right font-bold">{r.adds}</td><td>{r.reason || <span className="text-mute">Not entered</span>}</td><td>{inc.get(r.id) || <span className="text-mute">Not entered</span>}</td></tr>)}</tbody></table></div> : <p className="text-mute">No activity is late because of its own work.</p>}</Panel>
+    <div className="grid lg:grid-cols-2 gap-3"><ChartCard title="Days lost by reason" h={Math.max(140, R.length * 34)} empty={!R.length && 'There are no delays.'} table={{ head: ['Reason', 'Days'], rows: R.map(r => [r.r, r.n]) }}><Bars vertical x="r" data={R} series={[{ k: 'n', n: 'Days lost', c: 'var(--accent)' }]} /></ChartCard><Panel title="On hold"><ActivityList acts={hold} /></Panel></div><Panel title={`All late activities (${late.length})`}><ActivityList acts={late} max={100} /></Panel>{me.user.role !== 'site' && <RegisterTable k="eot" />}</div>;
+}

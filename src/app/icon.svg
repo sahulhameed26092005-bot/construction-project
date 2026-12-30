@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="INFRONEX symbol">
+  <rect width="512" height="512" rx="112" fill="#14213d"/>
+  <path d="M100 138 L152 78 L396 138" fill="none" stroke="#facc15" stroke-width="14" stroke-linejoin="round"/>
+  <rect x="84" y="132" width="336" height="26" rx="8" fill="#facc15"/>
+  <rect x="84" y="158" width="40" height="36" rx="6" fill="#facc15"/>
+  <rect x="138" y="78" width="28" height="306" rx="6" fill="#facc15"/>
+  <rect x="343" y="156" width="10" height="42" fill="#f8fafc"/>
+  <rect x="306" y="194" width="84" height="54" rx="8" fill="#f97316"/>
+  <rect x="210" y="258" width="84" height="54" rx="8" fill="#f97316"/>
+  <rect x="210" y="322" width="84" height="54" rx="8" fill="#f97316"/>
+  <rect x="306" y="322" width="84" height="54" rx="8" fill="#f97316"/>
+  <rect x="84" y="388" width="344" height="44" rx="10" fill="#f8fafc"/>
+</svg>
